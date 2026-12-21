@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Practice chat</title>
-<meta name="claude:search" content="A private practice chat for streamers. Press Start, talk into your mic, and a crowd of AI chatters reacts in real time to what you say, asks you questions and keeps running jokes going, and can watch your stream link (in the installed desktop app) or your OBS Virtual Camera to react to what is on screen, so you can practice talking to chat. It looks like a dark Twitch-style chat panel beside a control panel with your live transcript, stream topic, chat vibe, speed and size. Also called a chat simulator, streamer rehearsal tool or AI practice audience.">
+<meta name="claude:search" content="A private practice chat for streamers. Press Start, talk into your mic, and a crowd of AI chatters reacts in real time to what you say, asks you questions and keeps running jokes going, and can watch your stream link or your OBS Virtual Camera to react to what is on screen, so you can practice talking to chat. It looks like a dark Twitch-style chat panel beside a control panel with your live transcript, stream topic, chat vibe, speed and size. Also called a chat simulator, streamer rehearsal tool or AI practice audience.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -58,7 +58,7 @@ body.focus main{grid-template-columns:minmax(0,1fr)}
 .f.wide{grid-column:1/-1}
 .f>span,.f legend{font-size:14px;font-weight:600;color:var(--mute);padding:0}
 fieldset{border:0;margin:0;padding:0;display:grid;gap:6px}
-input[type=text],textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px}
+input[type=text],input[type=password],textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px}
 textarea{resize:vertical;min-height:70px}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg input{position:absolute;opacity:0;pointer-events:none}
@@ -81,7 +81,7 @@ textarea{resize:vertical;min-height:70px}
 .linkRow input{flex:1 1 220px}
 #linkExtra:empty{display:none}
 #linkExtra{margin-top:8px}
-#linkBtn.on{background:rgba(255,107,91,.2);border-color:var(--acc)}
+#linkBtn.on,#watchBtn.on{background:rgba(255,107,91,.2);border-color:var(--acc)}
 #linkStatus{margin-top:8px}
 #linkStatus.warn{color:#ffb3a8}
 #camStatus.warn{color:#ffb3a8}
@@ -89,6 +89,12 @@ textarea{resize:vertical;min-height:70px}
 #bits li::marker{color:var(--acc)}
 </style>
 <section id="studio" aria-label="Controls">
+  <div id="keyBox" hidden>
+    <h2>Turn on AI chat</h2>
+    <label class="f"><span>Free Google AI key</span><input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="Paste your key here"></label>
+    <p class="hint">Get one free at <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>: sign in with Google and press Create API key. It's saved only in this browser and only sent to Google. On the free plan, Google may use what you send to improve its products.</p>
+  </div>
+
   <div>
     <h2>What chat hears</h2>
     <div class="heard"><ol id="heard"><li class="none">Press Start and say something. Your words show up here as chat hears them.</li></ol></div>
@@ -105,6 +111,7 @@ textarea{resize:vertical;min-height:70px}
       <button class="btn" id="linkBtn" type="button">Watch link</button>
     </div>
     <div class="camCtl" id="linkExtra">
+      <button class="btn" id="watchBtn" type="button" hidden>Let chat watch it</button>
       <button class="btn" id="appBtn" type="button" hidden>Install as app</button>
       <button class="btn" id="toolsBtn" type="button" hidden>Install yt-dlp and ffmpeg</button>
     </div>
@@ -156,7 +163,10 @@ textarea{resize:vertical;min-height:70px}
 </section>
 
 <style>
-#chatbox{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--chat);border:1px solid var(--line);border-radius:16px;min-height:0;overflow:hidden}
+#player{background:#000;border-bottom:1px solid var(--line);display:flex;justify-content:center}
+#player[hidden]{display:none}
+#player iframe{width:100%;max-width:calc(42vh*16/9);aspect-ratio:16/9;border:0;display:block}
+#chatbox{position:relative;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;background:var(--chat);border:1px solid var(--line);border-radius:16px;min-height:0;overflow:hidden}
 .ch{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line)}
 .ch h2{font-size:18px;font-weight:600;margin-right:auto}
 .pill{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--panel);color:var(--mute);display:inline-flex;align-items:center;gap:6px}
@@ -193,6 +203,7 @@ textarea{resize:vertical;min-height:70px}
     <span class="pill" id="countPill">18 in chat</span>
     <span class="pill" id="aiPill">Checking AI…</span>
   </div>
+  <div id="player" hidden><iframe id="playerFrame" title="Your stream" allow="autoplay; fullscreen" allowfullscreen></iframe></div>
   <div id="list" role="log" aria-live="off"></div>
   <button id="more" type="button">More messages below</button>
   <form class="cf" id="sayForm" autocomplete="off">
@@ -248,6 +259,9 @@ let running = false, inFlight = false, nextGenAt = 0, backoffUntil = 0, cursor =
 let sampler = null, samplerState = "pending", aiOff = false, aiNote = "", dict = null, dictState = "pending", rec = null, micOn = false;
 let ctrl = null, inMode = null, superseded = false;
 const outside = !(window.claude && window.claude.use);
+const GEMINI = ["gemini-3.1-flash-lite","gemini-2.5-flash-lite","gemini-3.5-flash","gemini-3-flash-preview","gemini-2.5-flash"];
+let gModel = "", gKeyVal = "", keyBad = false, tabStream = null, tabCropped = false;
+try{ gModel = localStorage.getItem("practiceChat.model")||""; gKeyVal = localStorage.getItem("practiceChat.key")||"" }catch(e){}
 let desk = null, sdb = null, linkOn = false, tools = {}, hls = "", hlsAt = 0, linkTimer = null;
 let quickStart = false, camStream = null, camTimer = null, sceneTxt = "", sceneAt = 0, sceneNew = false, lookBusy = false, canSee = null;
 
@@ -317,14 +331,20 @@ function drawBits(){
 function micMsg(t, warn){ const p=$("micStatus"); p.textContent=t; p.classList.toggle("warn",!!warn) }
 function drawLive(){
   $("livePill").classList.toggle("live", running);
-  $("liveTxt").textContent = (running ? (micOn ? "Live · listening" : "Live · typing only") : "Off") + (camStream || linkOn || (sceneTxt && Date.now()-sceneAt<90000) ? " · watching" : "");
+  $("liveTxt").textContent = (running ? (micOn ? "Live · listening" : "Live · typing only") : "Off") + (camStream || linkOn || tabStream || (sceneTxt && Date.now()-sceneAt<90000) ? " · watching" : "");
   $("go").classList.toggle("on", running);
   $("goTxt").textContent = running ? "Stop" : "Start";
   $("mic").classList.toggle("on", micOn); $("mic").setAttribute("aria-pressed", micOn); $("micTxt").textContent = micOn ? "Mic on" : "Mic off";
 }
 function drawAi(){
   let pill, note;
-  if(aiOff){ pill="Basic chat"; note="AI chat is off because its permission was declined, so chat uses basic replies. Reload the page to be asked again." }
+  if(outside){
+    if(!gKeyVal){ pill="Basic chat"; note="Basic chat (no AI). Paste a free Google AI key above to turn on AI chatters that really listen." }
+    else if(keyBad){ pill="Basic chat"; note="That AI key didn't work. Check you copied all of it, or make a new one at aistudio.google.com/apikey." }
+    else if(Date.now()<backoffUntil){ pill="Basic chat for now"; note=aiNote||"The free AI is busy, so chat is filling in with basic replies for a moment." }
+    else { pill="AI chat"; note="AI chat is on (Google Gemini"+(gModel?", "+gModel:"")+")." }
+  }
+  else if(aiOff){ pill="Basic chat"; note="AI chat is off because its permission was declined, so chat uses basic replies. Reload the page to be asked again." }
   else if(samplerState==="pending"){ pill="Connecting AI…"; note="AI chat: connecting. Chat uses basic replies until it's ready." }
   else if(samplerState==="none"){ pill="Basic chat"; note = outside ? "This copy runs outside Claude, so chat uses basic replies (no AI). Open the Claude version for AI chatters that really listen." : "AI chat isn't available in this window, so chat uses basic replies. Opening the page in Chrome may fix it." }
   else if(Date.now()<backoffUntil){ pill="Basic chat for now"; note=aiNote||"AI is busy, so chat is filling in with basic replies for a moment." }
@@ -405,6 +425,39 @@ function micStop(){
   if(dict){ try{ dict.stop().catch(()=>{}) }catch(e){} }
   if(rec){ const r=rec; rec=null; try{ r.stop() }catch(e){} }
   partial=""; micMsg("Mic is off.");
+}
+
+/* ---------- AI: Claude when opened in Claude, Google Gemini (your free key) anywhere else ---------- */
+function aiReady(){ return (sampler && !aiOff) || (outside && !!gKeyVal && !keyBad) }
+async function toB64(b){ const u=new Uint8Array(await b.arrayBuffer()); let s=""; for(let i=0;i<u.length;i+=32768) s+=String.fromCharCode.apply(null,u.subarray(i,i+32768)); return btoa(s) }
+async function gemini(prompt, o){
+  const parts=[{text:prompt}];
+  for(const b of (o.images||[])) parts.push({inline_data:{mime_type:b.type||"image/jpeg", data:await toB64(b)}});
+  const order = gModel ? [gModel, ...GEMINI.filter(m=>m!==gModel)] : GEMINI;
+  let last = {code:"error"};
+  for(const m of order){
+    let r;
+    try{ r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {method:"POST", signal:o.signal, headers:{"Content-Type":"application/json","x-goog-api-key":gKeyVal}, body:JSON.stringify({contents:[{role:"user",parts}], generationConfig:{temperature:1, maxOutputTokens:2048}})}) }
+    catch(e){ if(o.signal && o.signal.aborted) throw e; last={code:"network"}; break }
+    if(r.status===404){ last={code:"no_model"}; continue }
+    if(r.status===429) throw {code:"rate_limited"};
+    if(!r.ok){
+      const j = await r.json().catch(()=>({})), msg = (j.error && j.error.message) || "";
+      if(r.status===401 || r.status===403 || /api key/i.test(msg)) throw {code:"bad_key", message:msg};
+      last = {code:"http_"+r.status, message:msg}; continue;
+    }
+    const j = await r.json();
+    if(gModel!==m){ gModel=m; try{ localStorage.setItem("practiceChat.model", m) }catch(e){} }
+    const text = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map(p=>p.text||"").join("");
+    if(o.onText) o.onText({text});
+    return {text};
+  }
+  throw last;
+}
+function ai(prompt, o){
+  if(sampler && !aiOff) return sampler(prompt, o);
+  if(outside && gKeyVal && !keyBad) return gemini(prompt, o);
+  return Promise.reject({code:"no_ai"});
 }
 
 /* ---------- making chat ---------- */
@@ -499,7 +552,7 @@ async function aiBatch(mode, n, W, signal, out){
       if(typeof o.t==="string" && o.t.trim() && got<n+2){ schedule({u:pickName(o.u), t:o.t.trim().slice(0,220), q:!!o.q}, mode, n, W); got++; out.got=got }
     }catch(e){}
   };
-  const res = await sampler(buildPrompt(mode, n), {cache:false, modelTier:"default", signal, onText:({text})=>{
+  const res = await ai(buildPrompt(mode, n), {cache:false, modelTier:"default", signal, onText:({text})=>{
     const lines = String(text||"").split("\n");
     for(let i=consumed;i<lines.length-1;i++) handle(lines[i]);
     consumed = Math.max(consumed, lines.length-1);
@@ -556,13 +609,14 @@ async function gen(mode){
   const ac = new AbortController(); ctrl = ac;
   const timer = setTimeout(()=>ac.abort(), mode==="reply" ? 12000 : 15000);
   try{
-    if(sampler && !aiOff && Date.now()>=backoffUntil){
+    if(aiReady() && Date.now()>=backoffUntil){
       await aiBatch(mode, n, W, ac.signal, out);
       if(!out.got && !superseded) basicBatch(mode, n, W);
     } else basicBatch(mode, n, W);
   }catch(e){
     if(!superseded){
       if(e && e.code==="not_granted") aiOff = true;
+      else if(e && e.code==="bad_key"){ keyBad = true; aiNote = "" }
       else if(e && e.code==="rate_limited"){ backoffUntil=Date.now()+45000; aiNote="Hit the AI limit for now, so chat uses basic replies for about a minute." }
       else if(ac.signal.aborted){ backoffUntil=Date.now()+4000; aiNote="AI was slow to answer, so chat filled in with basic replies." }
       else { backoffUntil=Date.now()+10000; aiNote="AI hit an error"+(e&&e.code?" ("+e.code+")":"")+", so chat filled in with basic replies." }
@@ -627,7 +681,7 @@ async function camOn(deviceId){
   $("camBtn").textContent="Stop watching"; $("camBtn").classList.add("on");
   camMsg(/obs/i.test(label) ? "Watching your OBS output. Chat looks every 20 seconds." : `Watching "${label||"a camera"}". If that isn't your stream, start the OBS Virtual Camera and pick it in the list.`);
   if(canSee===false) camMsg("Video is on, but this account can't send pictures to the AI here, so chat can't see it.", true);
-  if(outside) camMsg("Video is on, but this copy runs outside Claude, so chat can't understand what's on screen. Use the Claude version for that.", true);
+  if(outside && !gKeyVal) camMsg("Video is on. Add a free AI key at the top so chat can understand what's on screen.", true);
   clearInterval(camTimer); camTimer=setInterval(look, 20000); setTimeout(look, 1500);
   drawLive();
 }
@@ -643,23 +697,36 @@ async function camFrame(){
   grab.width=w; grab.height=h; grab.getContext("2d").drawImage(video,0,0,w,h);
   return new Promise(r=>grab.toBlob(r,"image/jpeg",0.7));
 }
+const tabVideo = document.createElement("video"); tabVideo.muted = true; tabVideo.playsInline = true;
+async function tabFrame(){
+  const v = tabVideo; if(v.readyState<2 || !v.videoWidth) return null;
+  let sx=0, sy=0, sw=v.videoWidth, sh=v.videoHeight;
+  if(!tabCropped && window.CropTarget===undefined){
+    const r = $("player").getBoundingClientRect(), kx = v.videoWidth/innerWidth, ky = v.videoHeight/innerHeight;
+    if(r.width>0 && Math.abs(kx-ky)/kx < 0.05){ sx=Math.max(0,r.left*kx); sy=Math.max(0,r.top*ky); sw=Math.min(v.videoWidth-sx, r.width*kx); sh=Math.min(v.videoHeight-sy, r.height*ky) }
+  }
+  const w=640, h=Math.max(1, Math.round(w*sh/sw));
+  grab.width=w; grab.height=h; grab.getContext("2d").drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
+  return new Promise(res=>grab.toBlob(res,"image/jpeg",0.7));
+}
 async function look(){
-  if(lookBusy || !sampler || aiOff || canSee===false) return;
-  if(!camStream && !linkOn) return;
+  if(lookBusy || !aiReady() || canSee===false) return;
+  if(!camStream && !linkOn && !tabStream) return;
   lookBusy = true;
   const fromLink = !camStream;
   let blob = null;
-  try{ blob = fromLink ? await linkFrame() : await camFrame() }
+  try{ blob = camStream ? await camFrame() : tabStream ? await tabFrame() : await linkFrame() }
   catch(e){ lookBusy=false; linkMsg(String(e && e.message || e), true); return }
   if(!blob){ lookBusy=false; return }
   try{
-    const res = await sampler(`This is the latest frame of a live stream, exactly what viewers see. In one or two short sentences, say what's on screen that chat would react to: the game or app, what's happening right now, anything funny or notable, and any important on-screen text. What it showed last time: ${sceneTxt||"nothing yet"}. If almost nothing changed, say so briefly. Reply with only JSON: {"scene":"...","changed":true}`, {cache:false, modelTier:"default", images:[blob]});
+    const res = await ai(`This is the latest frame of a live stream, exactly what viewers see. In one or two short sentences, say what's on screen that chat would react to: the game or app, what's happening right now, anything funny or notable, and any important on-screen text. What it showed last time: ${sceneTxt||"nothing yet"}. If almost nothing changed, say so briefly. Reply with only JSON: {"scene":"...","changed":true}`, {cache:false, modelTier:"default", images:[blob]});
     const m = String(res && res.text || "").match(/\{[\s\S]*\}/);
     const o = m ? JSON.parse(m[0]) : null;
     if(o && typeof o.scene==="string" && o.scene.trim()){
       useScene(o.scene, o.changed);
       if(sdb) sdb.doc("live/scene").set({scene:sceneTxt, at:Date.now(), changed:o.changed!==false}).catch(()=>{});
-      if(fromLink) linkMsg("Watching your stream link. Chat looks every 20 seconds and shares what it sees with every open copy of this chat.");
+      if(tabStream && !camStream) linkMsg("Chat is watching the stream above. It looks every 25 seconds.");
+      else if(fromLink) linkMsg("Watching your stream link. Chat looks every 20 seconds and shares what it sees with every open copy of this chat.");
       else if(/obs/i.test(camStream && camStream.getVideoTracks()[0]?.label || "")) camMsg("Watching your OBS output. Chat looks every 20 seconds.");
     }
   }catch(e){
@@ -715,6 +782,52 @@ function linkStop(){
   $("linkBtn").textContent="Watch link"; $("linkBtn").classList.remove("on");
   linkMsg("Stopped watching the link."); drawLive();
 }
+function embedSrc(u){
+  let url; try{ url = new URL(u) }catch(e){ return null }
+  const h = url.hostname.replace(/^(www|m)\./,""), p = url.pathname.split("/").filter(Boolean), ok = x => /^[A-Za-z0-9_-]{2,40}$/.test(x||"");
+  const yt = id => ok(id) ? `https://www.youtube.com/embed/${id}?autoplay=1&mute=1` : null;
+  if(h==="twitch.tv" && ok(p[0])) return `https://player.twitch.tv/?channel=${p[0]}&parent=${location.hostname}&muted=true&autoplay=true`;
+  if(h==="kick.com" && ok(p[0])) return `https://player.kick.com/${p[0]}?muted=true&autoplay=true`;
+  if(h==="youtu.be") return yt(p[0]);
+  if(h==="youtube.com"){ if(url.searchParams.get("v")) return yt(url.searchParams.get("v")); if(p[0]==="live"||p[0]==="embed") return yt(p[1]) }
+  return null;
+}
+function showPlayer(){
+  const url = $("url").value.trim(); S.url = url; save();
+  const src = embedSrc(url);
+  if(!src){ linkMsg(/youtube\.com\/@/i.test(url) ? "For YouTube, paste the link of the live video itself, like youtube.com/live/… or youtube.com/watch?v=…" : "Paste a Twitch, Kick or YouTube link, like https://twitch.tv/yourname.", true); return }
+  $("playerFrame").src = src; $("player").hidden = false;
+  $("linkBtn").textContent = "Hide stream"; $("linkBtn").classList.add("on"); $("watchBtn").hidden = false;
+  linkMsg("Your stream is showing above the chat. Press Let chat watch it, and when Chrome asks, share this tab.");
+}
+function hidePlayer(){
+  stopTab(); $("playerFrame").src = "about:blank"; $("player").hidden = true;
+  $("linkBtn").textContent = "Show stream"; $("linkBtn").classList.remove("on"); $("watchBtn").hidden = true;
+  linkMsg("Paste your Twitch, Kick or YouTube live link and press Show stream.");
+}
+async function watchTab(){
+  let st;
+  try{ st = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:2}, audio:false, preferCurrentTab:true, selfBrowserSurface:"include"}) }
+  catch(e){ linkMsg(e && e.name==="NotAllowedError" ? "Sharing was cancelled. Press Let chat watch it and pick this tab." : "Couldn't share the tab here. Try Chrome on a computer.", true); return }
+  const track = st.getVideoTracks()[0];
+  tabCropped = false;
+  try{ if(window.CropTarget && track.cropTo){ await track.cropTo(await CropTarget.fromElement($("player"))); tabCropped = true } }catch(e){}
+  tabStream = st; tabVideo.srcObject = st; tabVideo.play().catch(()=>{});
+  track.addEventListener("ended", stopTab);
+  $("watchBtn").textContent = "Stop watching"; $("watchBtn").classList.add("on");
+  linkMsg(gKeyVal ? "Chat is watching the stream above. It looks every 25 seconds." : "Sharing is on. Add a free AI key at the top so chat can understand what it sees.", !gKeyVal);
+  clearInterval(linkTimer); linkTimer = setInterval(look, 25000); setTimeout(look, 2000);
+  drawLive();
+}
+function stopTab(){
+  if(tabStream) tabStream.getTracks().forEach(t=>t.stop());
+  tabStream = null; tabVideo.srcObject = null; clearInterval(linkTimer); linkTimer = null;
+  $("watchBtn").textContent = "Let chat watch it"; $("watchBtn").classList.remove("on");
+  drawLive();
+}
+$("watchBtn").addEventListener("click",()=>{ if(tabStream) stopTab(); else watchTab() });
+$("key").addEventListener("input", e=>{ gKeyVal = e.target.value.trim(); keyBad = false; backoffUntil = 0; try{ localStorage.setItem("practiceChat.key", gKeyVal) }catch(err){} drawAi() });
+
 async function linkStart(){
   const url = $("url").value.trim(); S.url = url; save();
   if(!/^https?:\/\/\S+\.\S+/i.test(url)){ linkMsg("Paste your full stream link first, like https://twitch.tv/yourname.", true); return }
@@ -745,7 +858,7 @@ async function installTools(){
   if(r.code===0){ $("toolsBtn").hidden=true; linkMsg("Installed. Press Watch link.") }
   else linkMsg("Homebrew couldn't install them: "+(String(r.err).trim().split("\n").pop()||"unknown error").slice(0,160)+". You can run brew install yt-dlp ffmpeg in Terminal instead.", true);
 }
-$("linkBtn").addEventListener("click",()=>{ if(linkOn) linkStop(); else linkStart() });
+$("linkBtn").addEventListener("click",()=>{ if(outside){ if($("player").hidden) showPlayer(); else hidePlayer(); return } if(linkOn) linkStop(); else linkStart() });
 $("toolsBtn").addEventListener("click", installTools);
 $("appBtn").addEventListener("click",()=>{
   if(!desk || !desk.install) return;
@@ -821,7 +934,13 @@ if(cl && cl.use){
       linkMsg("Seeing your stream through the installed app.");
     }, ()=>{});
   }).catch(()=>{});
-} else { samplerState="none"; dictState="none"; drawAi() }
+} else {
+  samplerState="none"; dictState="none";
+  $("keyBox").hidden = false; $("key").value = gKeyVal;
+  $("linkBtn").textContent = "Show stream";
+  linkMsg("Paste your Twitch, Kick or YouTube live link and press Show stream. The stream plays above the chat, and chat can watch it.");
+  drawAi();
+}
 setInterval(drawAi, 3000);
 }
 </script>

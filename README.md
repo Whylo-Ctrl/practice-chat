@@ -9,14 +9,18 @@ A private practice chat for streamers. Press **Start**, talk like you're live, a
 - **Realistic pace for a small channel**: Quiet, Small, Busy or Packed.
 - **Chat vibes**: Moist-style (short and deadpan, emotes, running jokes), Hype, or Cozy regulars.
 - **Sees your stream**:
-  - **Stream link** (Twitch, YouTube or Kick): works in the installed desktop app. It uses `yt-dlp` and `ffmpeg` (`brew install yt-dlp ffmpeg`) to grab a frame every 20 seconds.
+  - **Stream link** (Twitch, Kick or YouTube): on the website, paste your link and press *Show stream*. The official player appears above the chat. Then press *Let chat watch it* and share this tab when Chrome asks. In the Claude desktop app, the installed version uses `yt-dlp` and `ffmpeg` instead.
   - **OBS Virtual Camera**: no delay. In OBS press *Start Virtual Camera*, then press *Watch OBS Virtual Camera*.
 - **Sponsor practice**: enter a sponsor and chat will joke about it during your ad read.
 
 ## Where it runs
 
-The AI chatters, voice input, stream watching and desktop app all come from Claude's artifact features, so the full version runs inside Claude.
+**Website:** https://whylo-ctrl.github.io/practice-chat/ (use Chrome)
 
-Opened anywhere else, such as GitHub Pages in Chrome, the page still works but uses **basic chat**: canned replies with no AI. Voice input works through Chrome's speech recognition.
+- Paste a free Google AI key in *Turn on AI chat* to get AI chatters and stream watching. Get a key at https://aistudio.google.com/apikey. The key is saved only in your browser and only sent to Google. On the free plan, Google may use what you send to improve its products.
+- With no key, the page uses **basic chat**: pre-written replies with no AI.
+- Voice input uses Chrome's speech recognition.
+
+**Inside Claude:** the same file uses Claude for the chatters and needs no key.
 
 All chatter names are made up.
