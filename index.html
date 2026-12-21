@@ -165,6 +165,7 @@ textarea{resize:vertical;min-height:70px}
 <style>
 #player{background:#000;border-bottom:1px solid var(--line);display:flex;justify-content:center}
 #player[hidden]{display:none}
+#chatbox>.ch{grid-row:1}#player{grid-row:2}#list{grid-row:3}#chatbox>.cf{grid-row:4}
 #player iframe{width:100%;max-width:calc(42vh*16/9);aspect-ratio:16/9;border:0;display:block}
 #chatbox{position:relative;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;background:var(--chat);border:1px solid var(--line);border-radius:16px;min-height:0;overflow:hidden}
 .ch{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line)}
