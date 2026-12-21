@@ -93,7 +93,7 @@ textarea{resize:vertical;min-height:70px}
     <h2>What chat hears</h2>
     <div class="heard"><ol id="heard"><li class="none">Press Start and say something. Your words show up here as chat hears them.</li></ol></div>
     <p id="micStatus">Mic is off.</p>
-    <p id="micHelp" class="hint" hidden>This window can't use the mic. Open the page in Chrome to talk to chat out loud: <a id="selfLink" href="https://claude.ai/artifact/SKv5rNdTL538SywFthZgXi">claude.ai/artifact/SKv5rNdTL538SywFthZgXi</a></p>
+    <p id="micHelp" class="hint" hidden>This window can't use the mic. Open the page in Chrome to talk to chat out loud. The Claude version: <a id="selfLink" href="https://claude.ai/artifact/SKv5rNdTL538SywFthZgXi">claude.ai/artifact/SKv5rNdTL538SywFthZgXi</a></p>
     <p id="aiStatus" class="hint">AI chat: connecting…</p>
   </div>
 
@@ -247,6 +247,7 @@ let partial = "", lastSpeechAt = 0, lastFinalAt = 0, replyPending = false, repli
 let running = false, inFlight = false, nextGenAt = 0, backoffUntil = 0, cursor = 0, everStarted = false, heardSeq = 0;
 let sampler = null, samplerState = "pending", aiOff = false, aiNote = "", dict = null, dictState = "pending", rec = null, micOn = false;
 let ctrl = null, inMode = null, superseded = false;
+const outside = !(window.claude && window.claude.use);
 let desk = null, sdb = null, linkOn = false, tools = {}, hls = "", hlsAt = 0, linkTimer = null;
 let quickStart = false, camStream = null, camTimer = null, sceneTxt = "", sceneAt = 0, sceneNew = false, lookBusy = false, canSee = null;
 
@@ -325,7 +326,7 @@ function drawAi(){
   let pill, note;
   if(aiOff){ pill="Basic chat"; note="AI chat is off because its permission was declined, so chat uses basic replies. Reload the page to be asked again." }
   else if(samplerState==="pending"){ pill="Connecting AI…"; note="AI chat: connecting. Chat uses basic replies until it's ready." }
-  else if(samplerState==="none"){ pill="Basic chat"; note="AI chat isn't available in this window, so chat uses basic replies. Opening the page in Chrome may fix it." }
+  else if(samplerState==="none"){ pill="Basic chat"; note = outside ? "This copy runs outside Claude, so chat uses basic replies (no AI). Open the Claude version for AI chatters that really listen." : "AI chat isn't available in this window, so chat uses basic replies. Opening the page in Chrome may fix it." }
   else if(Date.now()<backoffUntil){ pill="Basic chat for now"; note=aiNote||"AI is busy, so chat is filling in with basic replies for a moment." }
   else { pill="AI chat"; note="AI chat is on." }
   $("aiPill").textContent = pill; $("aiStatus").textContent = note;
@@ -626,6 +627,7 @@ async function camOn(deviceId){
   $("camBtn").textContent="Stop watching"; $("camBtn").classList.add("on");
   camMsg(/obs/i.test(label) ? "Watching your OBS output. Chat looks every 20 seconds." : `Watching "${label||"a camera"}". If that isn't your stream, start the OBS Virtual Camera and pick it in the list.`);
   if(canSee===false) camMsg("Video is on, but this account can't send pictures to the AI here, so chat can't see it.", true);
+  if(outside) camMsg("Video is on, but this copy runs outside Claude, so chat can't understand what's on screen. Use the Claude version for that.", true);
   clearInterval(camTimer); camTimer=setInterval(look, 20000); setTimeout(look, 1500);
   drawLive();
 }
@@ -720,7 +722,7 @@ async function linkStart(){
     const st = desk && desk.install ? await desk.install.state().catch(()=>"unavailable") : "unavailable";
     $("appBtn").hidden = !(st==="available" || (st==="installed" && desk.install.open));
     $("appBtn").textContent = st==="installed" ? "Open the app" : "Install as app";
-    linkMsg(st==="unavailable" ? "Stream links only work in the installed app, which you install from the Claude desktop app on your Mac. Use the OBS Virtual Camera here instead." : "Stream links only work in the installed app. "+(st==="installed"?"Open it":"Install it")+", paste your link there and press Watch link. Keep it open while you stream (minimized is fine): what it sees shows up in this chat too.", true);
+    linkMsg(outside ? "Stream links only work in the Claude version, installed as a desktop app." : st==="unavailable" ? "Stream links only work in the installed app, which you install from the Claude desktop app on your Mac. Use the OBS Virtual Camera here instead." : "Stream links only work in the installed app. "+(st==="installed"?"Open it":"Install it")+", paste your link there and press Watch link. Keep it open while you stream (minimized is fine): what it sees shows up in this chat too.", true);
     return;
   }
   linkMsg("Checking for yt-dlp and ffmpeg on this Mac… if Claude asks to let the app run programs, allow it.");
@@ -819,7 +821,7 @@ if(cl && cl.use){
       linkMsg("Seeing your stream through the installed app.");
     }, ()=>{});
   }).catch(()=>{});
-} else { samplerState="none"; dictState="none" }
+} else { samplerState="none"; dictState="none"; drawAi() }
 setInterval(drawAi, 3000);
 }
 </script>
