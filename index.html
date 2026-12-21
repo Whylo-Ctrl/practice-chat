@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice chat</title>
+<meta name="claude:search" content="A private practice chat for streamers. Press Start, talk into your mic, and a crowd of AI chatters reacts in real time to what you say, asks you questions and keeps running jokes going, and can watch your stream link (in the installed desktop app) or your OBS Virtual Camera to react to what is on screen, so you can practice talking to chat. It looks like a dark Twitch-style chat panel beside a control panel with your live transcript, stream topic, chat vibe, speed and size. Also called a chat simulator, streamer rehearsal tool or AI practice audience.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14122a;--panel:#1d1a38;--line:#2e2a55;--ink:#f1efff;--mute:#a9a5cb;--acc:#ff6b5b;--sup:#a99bff;--chat:#0e0c20}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sup);outline-offset:2px}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;margin:0;line-height:1.05}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr)}
+header{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:14px max(16px,3vw);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3vw,34px);font-weight:700}
+header p{margin:0;color:var(--mute);font-size:14px;flex:1 1 240px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--sup)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px;padding:16px max(16px,3vw);min-height:0}
+body.focus #studio{display:none}
+body.focus main{grid-template-columns:minmax(0,1fr)}
+@media(max-width:860px){body{overflow:auto}#app{height:auto;min-height:100%}main{grid-template-columns:minmax(0,1fr)}#chatbox{height:78vh;order:-1}#studio{overflow:visible}}
+</style>
+<header>
+  <h1>Practice chat</h1>
+  <p>Only you can see this chat. Talk like you're live and the chatters react to what you say.</p>
+  <button class="btn" id="focusBtn" type="button" aria-pressed="false">Chat only</button>
+</header>
+
+<main>
+
+<style>
+#studio{overflow:auto;display:grid;gap:22px;align-content:start;padding-bottom:12px}
+#studio h2{font-size:20px;font-weight:600;margin-bottom:10px}
+.heard{background:var(--panel);border-radius:14px;padding:14px 16px;min-height:130px}
+.heard ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.heard li{font-size:16px}
+.heard li.p{color:var(--mute);font-style:italic}
+.heard .none{color:var(--mute)}
+#micStatus{margin:10px 0 0;font-size:14px;color:var(--mute)}
+#micStatus.warn{color:#ffb3a8}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 16px}
+.f{display:grid;gap:6px}
+.f.wide{grid-column:1/-1}
+.f>span,.f legend{font-size:14px;font-weight:600;color:var(--mute);padding:0}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:6px}
+input[type=text],textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px}
+textarea{resize:vertical;min-height:70px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{min-height:44px;display:flex;align-items:center;padding:0 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);cursor:pointer;font-size:15px}
+.seg input:checked+label{background:var(--sup);border-color:var(--sup);color:#14122a;font-weight:600}
+.seg input:focus-visible+label{outline:2px solid var(--sup);outline-offset:2px}
+.rng{display:flex;align-items:center;gap:10px}
+.rng input{flex:1;accent-color:var(--sup);height:44px}
+.rng output{font-weight:700;width:3ch;text-align:end}
+.hint{font-size:13px;color:var(--mute);margin:0}
+#bits{margin:0;padding-left:20px;display:grid;gap:4px}
+.cam{display:grid;gap:10px}
+.cam video{width:100%;max-height:240px;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:12px}
+.camCtl{display:flex;flex-wrap:wrap;gap:8px}
+#camBtn.on{background:rgba(255,107,91,.2);border-color:var(--acc)}
+#camSel{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px;flex:1 1 200px}
+#camStatus{margin-top:8px}
+#studio h3{font-size:15px;font-weight:600;color:var(--mute);margin:14px 0 8px}
+.linkRow{display:flex;gap:8px;flex-wrap:wrap}
+.linkRow input{flex:1 1 220px}
+#linkExtra:empty{display:none}
+#linkExtra{margin-top:8px}
+#linkBtn.on{background:rgba(255,107,91,.2);border-color:var(--acc)}
+#linkStatus{margin-top:8px}
+#linkStatus.warn{color:#ffb3a8}
+#camStatus.warn{color:#ffb3a8}
+#sceneTxt{margin:6px 0 0;font-size:15px;background:var(--panel);border-radius:10px;padding:10px 12px}
+#bits li::marker{color:var(--acc)}
+</style>
+<section id="studio" aria-label="Controls">
+  <div>
+    <h2>What chat hears</h2>
+    <div class="heard"><ol id="heard"><li class="none">Press Start and say something. Your words show up here as chat hears them.</li></ol></div>
+    <p id="micStatus">Mic is off.</p>
+    <p id="micHelp" class="hint" hidden>This window can't use the mic. Open the page in Chrome to talk to chat out loud: <a id="selfLink" href="https://claude.ai/artifact/SKv5rNdTL538SywFthZgXi">claude.ai/artifact/SKv5rNdTL538SywFthZgXi</a></p>
+    <p id="aiStatus" class="hint">AI chat: connecting…</p>
+  </div>
+
+  <div>
+    <h2>Let chat see your stream</h2>
+    <h3>Your stream link</h3>
+    <div class="linkRow">
+      <input type="text" id="url" inputmode="url" autocomplete="off" placeholder="https://twitch.tv/yourname" aria-label="Your stream link">
+      <button class="btn" id="linkBtn" type="button">Watch link</button>
+    </div>
+    <div class="camCtl" id="linkExtra">
+      <button class="btn" id="appBtn" type="button" hidden>Install as app</button>
+      <button class="btn" id="toolsBtn" type="button" hidden>Install yt-dlp and ffmpeg</button>
+    </div>
+    <p id="linkStatus" class="hint">Twitch, YouTube or Kick. Links work in the installed app, which grabs a picture from your live stream every 20 seconds (your viewers' delay, about 10 to 30 seconds behind).</p>
+    <h3>Or OBS Virtual Camera (no delay)</h3>
+    <div class="cam">
+      <video id="camPrev" muted playsinline hidden></video>
+      <div class="camCtl">
+        <button class="btn" id="camBtn" type="button">Watch OBS Virtual Camera</button>
+        <select id="camSel" hidden aria-label="Video source"></select>
+      </div>
+    </div>
+    <p id="camStatus" class="hint">Off. In OBS, press Start Virtual Camera, then press the button. Chat looks at your stream every 20 seconds.</p>
+    <p id="sceneTxt" hidden></p>
+  </div>
+
+  <div>
+    <h2>Your stream</h2>
+    <div class="fields">
+      <label class="f"><span>What chat calls you</span><input type="text" id="name" autocomplete="off" value="Whylo"></label>
+      <label class="f"><span>Sponsor to practice reading (optional)</span><input type="text" id="sponsor" autocomplete="off" placeholder="e.g. an energy drink"></label>
+      <label class="f wide"><span>What you're streaming</span><textarea id="topic" placeholder="e.g. First time playing a horror game, going in blind"></textarea></label>
+      <fieldset class="f wide"><legend>Chat vibe</legend>
+        <div class="seg">
+          <input type="radio" name="vibe" id="vibe-moist" value="moist" checked><label for="vibe-moist">Moist-style</label>
+          <input type="radio" name="vibe" id="vibe-hype" value="hype"><label for="vibe-hype">Hype</label>
+          <input type="radio" name="vibe" id="vibe-cozy" value="cozy"><label for="vibe-cozy">Cozy regulars</label>
+        </div>
+      </fieldset>
+      <fieldset class="f wide"><legend>How busy chat is</legend>
+        <div class="seg">
+          <input type="radio" name="speed" id="speed-dead" value="dead"><label for="speed-dead">Quiet</label>
+          <input type="radio" name="speed" id="speed-small" value="small" checked><label for="speed-small">Small</label>
+          <input type="radio" name="speed" id="speed-busy" value="busy"><label for="speed-busy">Busy</label>
+          <input type="radio" name="speed" id="speed-packed" value="packed"><label for="speed-packed">Packed</label>
+        </div>
+      </fieldset>
+      <label class="f"><span>Chatters</span><span class="rng"><input type="range" id="count" min="6" max="40" step="1" value="18"><output id="countOut">18</output></span></label>
+      <label class="f"><span>Text size</span><span class="rng"><input type="range" id="size" min="14" max="26" step="1" value="17"><output id="sizeOut">17</output></span></label>
+    </div>
+  </div>
+
+  <div>
+    <h2>Chat's running jokes</h2>
+    <ol id="bits"><li>None yet. Chat starts its own once you get going.</li></ol>
+  </div>
+
+  <p class="hint">Tip: put this on a second screen or your phone while you stream, and answer the highlighted questions out loud. The mic only listens while Start is on.</p>
+</section>
+
+<style>
+#chatbox{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--chat);border:1px solid var(--line);border-radius:16px;min-height:0;overflow:hidden}
+.ch{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line)}
+.ch h2{font-size:18px;font-weight:600;margin-right:auto}
+.pill{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--panel);color:var(--mute);display:inline-flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#6b6790}
+.live .dot{background:var(--acc);animation:pulse 1.4s infinite}
+.live{color:var(--ink)}
+@keyframes pulse{50%{opacity:.35}}
+#list{overflow-y:auto;padding:8px 0 10px;font-size:var(--cs,17px);overscroll-behavior:contain}
+.msg{padding:4px 14px;line-height:1.45;overflow-wrap:anywhere}
+.msg.new{animation:in .25s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.msg .n{font-weight:700}
+.msg.q{background:rgba(255,107,91,.13)}
+.msg .ask{font-size:12px;font-weight:600;color:#ffb3a8;margin-left:8px;white-space:nowrap}
+.msg.me{background:rgba(169,155,255,.13)}
+.b{display:inline-block;width:.85em;height:.85em;border-radius:3px;vertical-align:-.08em;margin-right:5px}
+.b.sub{background:var(--sup)}
+.b.host{background:var(--acc)}
+.emo{display:inline-block;padding:0 .35em;margin:0 .1em;border-radius:5px;font-weight:700;font-size:.86em;line-height:1.5}
+.sys{color:var(--mute);font-size:13px;text-align:center;padding:8px 14px}
+#more{position:absolute;left:50%;transform:translateX(-50%);bottom:84px;display:none;min-height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--sup);color:#14122a;font-weight:700;cursor:pointer}
+#more.on{display:block}
+.cf{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);flex-wrap:wrap}
+.cf input{flex:1 1 120px}
+#go{min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--acc);color:#1b0d0b;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+#mic{display:inline-flex;align-items:center;gap:8px}#mic svg{width:18px;height:18px}#mic.on{background:rgba(255,107,91,.2);border-color:var(--acc)}
+#go.on{background:#3a3566;color:var(--ink)}
+#send{min-height:44px}
+</style>
+<section id="chatbox" aria-label="Practice chat">
+  <div class="ch">
+    <h2>Stream chat</h2>
+    <span class="pill" id="livePill"><span class="dot"></span><span id="liveTxt">Off</span></span>
+    <span class="pill" id="countPill">18 in chat</span>
+    <span class="pill" id="aiPill">Checking AI…</span>
+  </div>
+  <div id="list" role="log" aria-live="off"></div>
+  <button id="more" type="button">More messages below</button>
+  <form class="cf" id="sayForm" autocomplete="off">
+    <button id="go" type="button"><span id="goTxt">Start</span></button>
+    <button class="btn" id="mic" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micTxt">Mic off</span></button>
+    <input type="text" id="say" placeholder="Or type what you'd say to chat" aria-label="Type what you'd say to chat">
+    <button class="btn" id="send" type="submit">Send</button>
+  </form>
+</section>
+
+</main>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+
+/* ---------- chatters (all invented names) ---------- */
+const NAMES = ["crunchy_penguin44","gyro_enjoyer","mothman_irl","NotAFedProbably","soggy_crouton","wet_cardboard","big_dill_energy","toast_in_the_vcr","sleepy_kraken","doritodusthands","goblin_mode_on","fridge_raccoon","certified_lurker","microwave_fork","BeanWater_","sir_yapsalot","cursed_spoon","milk_before_cereal","2am_leftovers","mid_tier_gamer","shrimp_scampi_","a_single_grape","hollow_toaster","dad_went_for_milk","crispy_ghost","lukewarm_takes","DampSockEnjoyer","pigeon_overlord","retired_gremlin","bucket_hat_steve","spicy_mayo_","couch_cryptid","lowbattery_","the_honk","frogs_in_a_coat","wobbly_table","nap_champion","brick_enjoyer","unpaid_intern_jeff","cereal_killer_99"];
+const PERS = ["spams emotes","deadpan one-liners","keeps the running jokes going","backseats the gameplay","asks the streamer questions","@-replies other chatters","pop culture and meme references","jokes about the sponsor","hype man","roasts the streamer a little","lore and trivia nerd","lurker who says one word now and then"];
+const COLORS = ["#ff6b8b","#ffa05c","#ffd75e","#a6e35a","#4fd6a0","#5cb8ff","#b48cff","#ff7ad9","#7fe7ff","#e6b85c","#ff8f6b","#9fb3ff"];
+const TODAY = ["just got off a shift at work","eating cereal at a weird hour","supposed to be doing homework","on lunch break","lying in bed on their phone","waiting on laundry","cooking ramen","on the bus home","just woke up","about to walk the dog","watching at work, keeping it quiet","avoiding cleaning their room","on their second coffee","babysitting a little brother","grinding ranked earlier, took a break","chilling after the gym","can't sleep","eating leftover pizza","building a new PC","just finished a long drive","doing nothing, perfect day","folding clothes with the stream on","stuck at a family thing, sneaking a watch","waiting for food delivery","on a break from studying","just got home from school","fixing their car earlier, done now","sick on the couch with soup","snacking on chips","in a game lobby on the other screen","drawing while watching","finally weekend for them","making tacos","late night, can't stop watching","sitting in a parking lot","out of energy after work","playing the same game on mute","drinking way too much soda","on a walk with earbuds in","cleaning the kitchen"];
+const ROSTER = NAMES.map((n,i)=>({u:n,p:PERS[i%PERS.length],d:TODAY[(i*3)%TODAY.length],c:COLORS[(i*7)%COLORS.length],sub:i%3!==1}));
+const byName = Object.fromEntries(ROSTER.map(r=>[r.u.toLowerCase(),r]));
+
+const EMO = {LUL:"#ffd75e",LULW:"#ffd75e",KEKW:"#ffd75e",OMEGALUL:"#ffd75e",ICANT:"#ffd75e",Pog:"#ff8f6b",PogChamp:"#ff8f6b",PogU:"#ff8f6b",POGGERS:"#ff8f6b","D:":"#7fe7ff",Sadge:"#7fe7ff",monkaS:"#a6e35a",Kappa:"#b48cff",EZ:"#b48cff",Clap:"#b48cff",Copium:"#b48cff",Aware:"#b48cff",catJAM:"#ff7ad9",pepeLaugh:"#a6e35a","5Head":"#b48cff",GIGACHAD:"#b48cff"};
+
+const VIBES = {
+  moist: `Deadpan meme chat, like the chat of a huge deadpan gaming/commentary streamer:
+- Mostly 1-6 words, lowercase, barely any punctuation. ALL CAPS only when something wild happens.
+- Emotes typed as words: LUL, LULW, KEKW, OMEGALUL, Pog, D:, Sadge, monkaS, plus emoji like 🗿 😭 💀.
+- Emote and phrase waves: when something is funny, 2-4 chatters post the same emote or line.
+- Chat names random things with dignified names (a skunk ape becomes "Mr. Mangrove"), defends them, mourns them, and keeps the bit going all stream.
+- Fake outrage and fake moral concern: "is this legal", "DON'T KILL HIM", "this seems unsportsmanlike", "D:".
+- Deadpan agreement or disagreement with the streamer's takes: "true", "he's right", "factual", "nah".
+- Short slang: "he zoomin", "he shmoovin", "bro", "nah", "fr", "ngl", "chat is this real", "that's crazy", "harambe moment".
+- Pop culture and old meme references tied to what's happening ("ok hank schrader", "succulent chinese meal").
+- If the streamer mentions the sponsor, chat jokingly turns it into a running gag ("he should've used [sponsor]").
+- Backseating and answering: answers the streamer's questions, suggests strategies, corrects facts, @-replies and mildly argues with each other.
+- Some real support: "you still got this", "get em".
+- Under the jokes, chat likes the streamer and is glad to be here. When greeted or asked something, they answer warmly in their own short style.`,
+  hype: `High-energy hype chat: lots of caps, "LETS GOOO", Pog/PogChamp/POGGERS waves, W spam, "CLIP IT", cheering big moments, playful trash talk, reacting loudly to everything the streamer says, emote waves.`,
+  cozy: `A small group of friendly regulars: chatty lowercase full sentences, ask about the streamer's day, share their own small stories, compliment and gently tease, <3 hearts, calm pace, inside jokes, still funny.`
+};
+/* realistic pace for a small channel: messages per minute when you aren't talking to chat, and how many people answer when you do */
+const SPEED = {dead:{rpm:1.5,W:40,reply:[1,2]},small:{rpm:4,W:30,reply:[2,3]},busy:{rpm:12,W:20,reply:[3,5]},packed:{rpm:30,W:12,reply:[5,8]}};
+
+/* ---------- state ---------- */
+const S = {name:"Whylo",topic:"",sponsor:"",vibe:"moist",speed:"small",count:18,size:17,url:""};
+let shown = [], bits = [], queue = [], heard = [];
+let partial = "", lastSpeechAt = 0, lastFinalAt = 0, replyPending = false, repliedUpTo = 0;
+let running = false, inFlight = false, nextGenAt = 0, backoffUntil = 0, cursor = 0, everStarted = false, heardSeq = 0;
+let sampler = null, samplerState = "pending", aiOff = false, aiNote = "", dict = null, dictState = "pending", rec = null, micOn = false;
+let ctrl = null, inMode = null, superseded = false;
+let desk = null, sdb = null, linkOn = false, tools = {}, hls = "", hlsAt = 0, linkTimer = null;
+let quickStart = false, camStream = null, camTimer = null, sceneTxt = "", sceneAt = 0, sceneNew = false, lookBusy = false, canSee = null;
+
+try{ Object.assign(S, JSON.parse(localStorage.getItem("practiceChat.v1")||"{}")) }catch(e){}
+const save = () => { try{ localStorage.setItem("practiceChat.v1", JSON.stringify(S)) }catch(e){} };
+const active = () => ROSTER.slice(0, S.count);
+const rnd = a => a[Math.floor(Math.random()*a.length)];
+
+/* ---------- chat rendering ---------- */
+const list = $("list");
+const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+function textWithEmotes(el, t){
+  t.split(/(\s+)/).forEach(tok=>{
+    if(EMO[tok]){ const s=document.createElement("span"); s.className="emo"; s.textContent=tok; s.style.background=EMO[tok]+"2e"; s.style.color=EMO[tok]; el.appendChild(s) }
+    else el.appendChild(document.createTextNode(tok));
+  });
+}
+function drawMsg(m, animate){
+  const el = document.createElement("div");
+  if(m.sys){ el.className="sys"; el.textContent=m.t; return el }
+  el.className = "msg"+(m.q?" q":"")+(m.me?" me":"")+(animate?" new":"");
+  const r = m.me ? {c:"#ff8f6b",sub:false} : (byName[m.u.toLowerCase()]||{c:"#b48cff",sub:false});
+  if(m.me||r.sub){ const b=document.createElement("span"); b.className="b "+(m.me?"host":"sub"); b.title=m.me?"Streamer":"Subscriber"; el.appendChild(b) }
+  const n = document.createElement("span"); n.className="n"; n.style.color=r.c; n.textContent=m.u; el.appendChild(n);
+  el.appendChild(document.createTextNode(": "));
+  textWithEmotes(el, m.t);
+  if(m.q){ const a=document.createElement("span"); a.className="ask"; a.textContent="asked you"; el.appendChild(a) }
+  return el;
+}
+function show(m, animate=true){
+  const stick = nearBottom();
+  shown.push(m); if(shown.length>250){ shown.shift(); list.firstElementChild?.remove() }
+  list.appendChild(drawMsg(m, animate));
+  if(stick) list.scrollTop = list.scrollHeight; else $("more").classList.add("on");
+}
+function renderAll(){ list.textContent=""; shown.forEach(m=>list.appendChild(drawMsg(m,false))); list.scrollTop=list.scrollHeight }
+list.addEventListener("scroll",()=>{ if(nearBottom()) $("more").classList.remove("on") });
+$("more").addEventListener("click",()=>{ list.scrollTop=list.scrollHeight; $("more").classList.remove("on") });
+
+const EXAMPLE = [
+  {sys:true,t:"Example chat. Press Start and start talking, and chat reacts to you."},
+  {u:"crunchy_penguin44",t:"we're so back"},
+  {u:"gyro_enjoyer",t:"LUL"},
+  {u:"mothman_irl",t:"what are we playing today",q:true},
+  {u:"NotAFedProbably",t:"he's not ready chat"},
+  {u:"soggy_crouton",t:"justice for Mr. Lamp D:"},
+  {u:"wet_cardboard",t:"@soggy_crouton he didn't deserve that"},
+  {u:"big_dill_energy",t:"KEKW KEKW"},
+  {u:"toast_in_the_vcr",t:"is this legal"},
+  {u:"sleepy_kraken",t:"true"},
+  {u:"doritodusthands",t:"should've used the sponsor 🗿"}
+];
+
+/* ---------- side panel ---------- */
+function drawHeard(){
+  const ol = $("heard"); ol.textContent="";
+  const recent = heard.slice(-6);
+  if(!recent.length && !partial){ const li=document.createElement("li"); li.className="none"; li.textContent=running?"Listening… say something.":"Press Start and say something. Your words show up here as chat hears them."; ol.appendChild(li); return }
+  recent.forEach(h=>{ const li=document.createElement("li"); li.textContent=h.t; ol.appendChild(li) });
+  if(partial){ const li=document.createElement("li"); li.className="p"; li.textContent=partial; ol.appendChild(li) }
+}
+function drawBits(){
+  const ol=$("bits"); ol.textContent="";
+  if(!bits.length){ const li=document.createElement("li"); li.textContent="None yet. Chat starts its own once you get going."; ol.appendChild(li); return }
+  bits.forEach(b=>{ const li=document.createElement("li"); li.textContent=b; ol.appendChild(li) });
+}
+function micMsg(t, warn){ const p=$("micStatus"); p.textContent=t; p.classList.toggle("warn",!!warn) }
+function drawLive(){
+  $("livePill").classList.toggle("live", running);
+  $("liveTxt").textContent = (running ? (micOn ? "Live · listening" : "Live · typing only") : "Off") + (camStream || linkOn || (sceneTxt && Date.now()-sceneAt<90000) ? " · watching" : "");
+  $("go").classList.toggle("on", running);
+  $("goTxt").textContent = running ? "Stop" : "Start";
+  $("mic").classList.toggle("on", micOn); $("mic").setAttribute("aria-pressed", micOn); $("micTxt").textContent = micOn ? "Mic on" : "Mic off";
+}
+function drawAi(){
+  let pill, note;
+  if(aiOff){ pill="Basic chat"; note="AI chat is off because its permission was declined, so chat uses basic replies. Reload the page to be asked again." }
+  else if(samplerState==="pending"){ pill="Connecting AI…"; note="AI chat: connecting. Chat uses basic replies until it's ready." }
+  else if(samplerState==="none"){ pill="Basic chat"; note="AI chat isn't available in this window, so chat uses basic replies. Opening the page in Chrome may fix it." }
+  else if(Date.now()<backoffUntil){ pill="Basic chat for now"; note=aiNote||"AI is busy, so chat is filling in with basic replies for a moment." }
+  else { pill="AI chat"; note="AI chat is on." }
+  $("aiPill").textContent = pill; $("aiStatus").textContent = note;
+}
+function drawSettings(){
+  $("name").value=S.name; $("topic").value=S.topic; $("sponsor").value=S.sponsor; $("url").value=S.url||"";
+  const v=$("vibe-"+S.vibe); if(v) v.checked=true;
+  const sp=$("speed-"+S.speed); if(sp) sp.checked=true;
+  $("count").value=S.count; $("countOut").textContent=S.count; $("countPill").textContent=S.count+" in chat";
+  $("size").value=S.size; $("sizeOut").textContent=S.size; list.style.setProperty("--cs", S.size+"px");
+}
+
+/* ---------- settings ---------- */
+["name","topic","sponsor","url"].forEach(id=>$(id).addEventListener("input",e=>{ S[id]=e.target.value.slice(0,400); save() }));
+document.querySelectorAll('input[name=vibe]').forEach(r=>r.addEventListener("change",()=>{ S.vibe=r.value; save() }));
+document.querySelectorAll('input[name=speed]').forEach(r=>r.addEventListener("change",()=>{ S.speed=r.value; nextGenAt=Math.min(nextGenAt, Date.now()+3000); save() }));
+$("count").addEventListener("input",e=>{ S.count=+e.target.value; drawSettings(); save() });
+$("size").addEventListener("input",e=>{ S.size=+e.target.value; drawSettings(); save() });
+$("focusBtn").addEventListener("click",()=>{ const on=document.body.classList.toggle("focus"); $("focusBtn").setAttribute("aria-pressed",on); $("focusBtn").textContent=on?"Show controls":"Chat only"; if(nearBottom()) list.scrollTop=list.scrollHeight });
+
+/* ---------- what the streamer says ---------- */
+function addHeard(t){
+  t=(t||"").trim(); if(!t) return;
+  heard.push({t, at:Date.now(), id:++heardSeq}); if(heard.length>40) heard.shift();
+  partial=""; lastSpeechAt=lastFinalAt=Date.now(); replyPending=true;
+  queue = queue.filter(m=>m.reply);   // drop background chatter so chat turns to you
+  drawHeard();
+}
+
+/* ---------- mic ---------- */
+function setupDict(d){
+  dict=d; dictState = d ? "ready" : "none";
+  if(!d) return;
+  if(running && !micOn) micMsg("The mic is ready now. Press Mic to turn it on.");
+  try{
+    d.onPartial(({text})=>{ partial=text||""; lastSpeechAt=Date.now(); drawHeard() });
+    d.onFinal(({text})=>addHeard(text));
+    d.onState(({state,reason})=>{
+      if(state==="listening"){ micOn=true; micMsg("Listening. Talk like you're live.") }
+      else if(state==="idle"){
+        const was=micOn; micOn=false;
+        if(running && was && reason!=="stopped" && reason!=="viewer_stopped") micMsg(reason==="hidden"?"The mic paused because this page was hidden. Press Mic to turn it back on.":"The mic stopped ("+(reason||"no reason given")+"). Press Mic to turn it back on.", true);
+        else if(!running) micMsg("Mic is off.");
+      }
+      drawLive();
+    });
+  }catch(e){ dict=null }
+}
+function startSR(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ noMic(); return }
+  rec = new SR(); rec.continuous=true; rec.interimResults=true; rec.lang="en-US";
+  rec.onresult = e => { let p=""; for(let i=e.resultIndex;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal) addHeard(r[0].transcript); else p+=r[0].transcript } partial=p; if(p) lastSpeechAt=Date.now(); drawHeard() };
+  rec.onstart = () => { micOn=true; micMsg("Listening. Talk like you're live."); drawLive() };
+  rec.onerror = e => { if(e.error==="not-allowed"||e.error==="service-not-allowed"){ micOn=false; rec=null; noMic(); drawLive() } else if(e.error==="audio-capture"){ micOn=false; rec=null; micMsg("No microphone found. Type what you'd say instead.", true); drawLive() } };
+  rec.onend = () => { if(running && rec){ try{ rec.start() }catch(err){ micOn=false; drawLive() } } else { micOn=false; drawLive() } };
+  try{ rec.start() }catch(e){ micMsg("Couldn't start the mic. Type what you'd say instead.", true) }
+}
+function noMic(){ micMsg("The mic isn't available in this window. You can still type to chat.", true); $("micHelp").hidden=false }
+function micStart(){
+  $("micHelp").hidden = true;
+  if(dict){
+    dict.start().catch(err=>{
+      micOn=false; drawLive();
+      if(err && err.code==="not_granted") micMsg("Mic access was declined. You can still type what you'd say below the chat.", true);
+      else micMsg("Couldn't start the mic"+(err&&err.code?" ("+err.code+")":"")+". Press Mic to try again, or type instead.", true);
+    });
+    micMsg("Starting the mic… if a permission box shows up, allow it.");
+    return;
+  }
+  if(dictState==="pending"){ micMsg("The mic is still connecting. Press Mic again in a moment."); return }
+  startSR();
+}
+function micStop(){
+  micOn=false;
+  if(dict){ try{ dict.stop().catch(()=>{}) }catch(e){} }
+  if(rec){ const r=rec; rec=null; try{ r.stop() }catch(e){} }
+  partial=""; micMsg("Mic is off.");
+}
+
+/* ---------- making chat ---------- */
+const typing = t => 700 + Math.min(2600, t.length*45);
+function schedule(m, mode, n, W){
+  const now = Date.now();
+  const prev = queue[queue.length-1];
+  const wave = prev && prev.t.trim().toLowerCase()===m.t.trim().toLowerCase();
+  if(mode==="reply"){
+    m.reply = true;
+    const after = prev && prev.reply ? prev.at : 0;
+    m.at = Math.max(now + 150 + Math.random()*450, after ? after + (wave ? 250+Math.random()*400 : 700+Math.random()*1500) : 0);
+  } else {
+    const slot = W*1000/n;
+    if(quickStart){ quickStart = false; cursor = now + 1200 + Math.random()*2000 - typing(m.t) }
+    else cursor = Math.max(cursor, now) + (wave ? 400+Math.random()*900 : slot*(0.5+Math.random()));
+    m.at = Math.max(cursor, now + typing(m.t));
+    cursor = m.at;
+  }
+  queue.push(m);
+  queue.sort((a,b)=>a.at-b.at);
+}
+function pickName(u){
+  const a = active();
+  const hit = u && a.find(r=>r.u.toLowerCase()===String(u).toLowerCase().replace(/^@/,""));
+  return hit ? hit.u : rnd(a).u;
+}
+function buildPrompt(mode, n){
+  const now = Date.now();
+  const fresh = heard.filter(h=>h.id>repliedUpTo).map(h=>h.t).join(" ");
+  const said = heard.filter(h=>now-h.at<120000).slice(-8).map(h=>`(${Math.round((now-h.at)/1000)}s ago) "${h.t}"`);
+  if(partial) said.push(`(still talking) "${partial}"`);
+  const recent = shown.filter(m=>!m.sys).slice(-14).map(m=>m.me?`${S.name} (the streamer, typing): ${m.t}`:`${m.u}: ${m.t}`);
+  let task;
+  if(mode==="reply"){
+    task = `THE STREAMER JUST SAID: "${fresh}"
+
+Write ${n} chat message${n>1?"s":""} from different chatters that respond DIRECTLY to that, the way real viewers type back within a few seconds:
+- If they greeted chat (like "hey chat, how's everyone doing"), chatters greet them back, often by name, and say how they are: "yo ${S.name.toLowerCase()||"bro"} whats good", "hey man chillin wbu", "good just got off work".
+- If they asked chat a question (like "what's everyone up to today"), each chatter answers for THEMSELVES using their own "today" detail below, short and casual.
+- If they asked for opinions or advice, chatters give real answers, and can disagree with each other.
+- If they talked about the game, themselves or something that happened, react to that exact thing: agree, joke, hype it up, or reassure them. Use ON SCREEN, if given, to know what they're looking at.
+- Chat is on the streamer's side: glad to be here, encouraging, reassuring when they doubt themselves. Teasing is fine, never mean.
+- Do not ask the streamer a new question in this batch unless it follows naturally from what they said.`;
+  } else {
+    let quiet = "";
+    if(!heard.length && !partial) quiet = "The streamer just went live and hasn't said anything yet. A chatter or two says hi and settles in.";
+    else if(now-lastSpeechAt>25000) quiet = `The streamer has been quiet for ${Math.round((now-lastSpeechAt)/1000)} seconds. Someone may check in or ask them something easy to answer.`;
+    task = `${quiet}
+${sceneNew && seeing() ? "Something new just showed up ON SCREEN. Most of these messages react to it.\n" : ""}Write ${n} background chat message${n>1?"s":""}: small reactions to what's been happening${seeing() ? " on screen" : ""}, chatters talking to each other, or now and then one easy question for the streamer (mark it "q":true, at most one). Keep it low-key; this is a small chat, not a flood.`;
+  }
+  return `You write the live Twitch chat for a small streamer's private practice session. Only the streamer sees it; it helps them practice talking to an audience, so chat must feel like real people who are actually listening.
+
+STREAMER: goes by "${S.name||"the streamer"}".
+STREAMING: ${S.topic.trim()||"not said yet."}
+${seeing() ? `ON SCREEN RIGHT NOW (what viewers see, checked ${Math.round((now-sceneAt)/1000)}s ago): ${sceneTxt}` : ""}
+${S.sponsor.trim()?`SPONSOR the streamer may read an ad for: ${S.sponsor.trim()}`:""}
+
+CHAT VIBE:
+${VIBES[S.vibe]||VIBES.moist}
+
+CHATTERS (use only these exact names). Each has a habit and something they're doing today:
+${[...active()].sort(()=>Math.random()-.5).slice(0, mode==="reply"?12:20).map(r=>`${r.u}: ${r.p}; today: ${r.d}`).join("\n")}
+
+RUNNING JOKES chat already has: ${bits.length?bits.join(" | "):"none yet"}
+
+WHAT THE STREAMER HAS SAID RECENTLY (oldest to newest):
+${said.length?said.join("\n"):"(nothing yet)"}
+
+RECENT CHAT (oldest to newest):
+${recent.length?recent.join("\n"):"(empty)"}
+
+${task}
+
+Always:
+- Sound like real people typing fast: mostly short, lowercase, casual. No repeating recent chat word for word, except a deliberate wave of 2-3 people posting the same emote.
+- PG-13: light swearing is fine; no slurs, no sexual content, no real people's usernames.
+- Never sound like an assistant. No hashtags. No "great stream!" filler.
+
+Output one JSON object per line and nothing else, in the order they appear:
+{"u":"chatter name","t":"message","q":false}
+After the messages, one last line: {"bits":["up to 4 short running jokes chat has going now, if any"]}`;
+}
+async function aiBatch(mode, n, W, signal, out){
+  let got = 0, consumed = 0;
+  const handle = line => {
+    line = line.trim().replace(/,$/,"");
+    if(!line.startsWith("{")) return;
+    try{
+      const o = JSON.parse(line);
+      if(Array.isArray(o.bits)){ bits = o.bits.filter(x=>typeof x==="string" && x.trim()).slice(0,4).map(x=>x.slice(0,90)); drawBits(); return }
+      if(typeof o.t==="string" && o.t.trim() && got<n+2){ schedule({u:pickName(o.u), t:o.t.trim().slice(0,220), q:!!o.q}, mode, n, W); got++; out.got=got }
+    }catch(e){}
+  };
+  const res = await sampler(buildPrompt(mode, n), {cache:false, modelTier:"default", signal, onText:({text})=>{
+    const lines = String(text||"").split("\n");
+    for(let i=consumed;i<lines.length-1;i++) handle(lines[i]);
+    consumed = Math.max(consumed, lines.length-1);
+  }});
+  const lines = String(res && res.text || "").split("\n");
+  for(let i=consumed;i<lines.length;i++) handle(lines[i]);
+  return got;
+}
+
+/* basic chat when AI isn't available */
+const BANK = {
+  moist:["LUL","KEKW","true","he's right","real","💀","nah","W","lmao","D:","is this legal","🗿","that's crazy","factual","😭"],
+  hype:["LETS GOOO","Pog","W","CLIP IT","HUGE","no way","W streamer","GG","LETS GO"],
+  cozy:["lol","that's so cute","love this","haha","same honestly","<3","omg yes","wait that's actually smart"]
+};
+const HELLO = n => [`yo ${n} whats good`,`hey ${n}`,"heyy","sup man","yooo","hi hi","hey dude chillin wbu","good hbu","doing good man","hey bro"];
+const CHEER = ["you got this","nah you're doing good","W","lets go","fr","that's what i'm saying"];
+const ASKS = ["what are we playing today","how long have you been streaming","what's the plan for today","how was your day"];
+const QUIET = ["you there?","chillin","🗿","whats the plan"];
+const STOP = new Set("about after again also because been before being could doing going gonna gotta have just like really right should something that their there these they thing think this those wanna were what when where which while with would your yeah okay everyone everybody today".split(" "));
+function short(d){ return d.replace(/their/g,"my").replace(/^just /,"just ").replace(/, keeping it quiet/,"") }
+function basicBatch(mode, n, W){
+  const bank=BANK[S.vibe]||BANK.moist, nm=(S.name||"bro").toLowerCase();
+  const fresh=heard.filter(h=>h.id>repliedUpTo).map(h=>h.t).join(" ").toLowerCase();
+  const greet=/\b(hey|hi|hello|yo|sup|what'?s up|good (morning|evening|afternoon)|welcome)\b/.test(fresh);
+  const askAll=/\b(what('?s| is| are)|how('?s| is| are)) .*\b(everyone|everybody|chat|y'?all|you guys|you all)\b|\b(everyone|chat|y'?all|you guys)\b.*\?/.test(fresh)||/\b(how('?s| is) (your|everyone'?s) day|what are you (guys )?(up to|doing))\b/.test(fresh);
+  const words=fresh.replace(/[^a-z0-9' ]/g," ").split(" ").filter(w=>w.length>4&&!STOP.has(w));
+  const people=[...active()].sort(()=>Math.random()-.5);
+  let asked=false;
+  for(let i=0;i<n;i++){
+    const who=people[i%people.length]; let t, q=false;
+    if(mode==="reply" && askAll) t=(greet&&i===0?`hey ${nm}, `:"")+short(who.d);
+    else if(mode==="reply" && greet) t=rnd(HELLO(nm));
+    else if(mode==="reply" && words.length && Math.random()<.5){ const w=rnd(words); t=rnd([`${w} LUL`,`wait ${w}?`,`${w} is crazy`,`nah the ${w} 😭`]) }
+    else if(mode==="reply") t=rnd(Math.random()<.5?CHEER:bank);
+    else if(Date.now()-lastSpeechAt>25000 && Math.random()<.5) t=rnd(QUIET);
+    else if(!asked && Math.random()<.15){ t=rnd(ASKS); q=true; asked=true }
+    else t=rnd(bank);
+    schedule({u:who.u, t, q}, mode, n, W);
+  }
+}
+
+async function gen(mode){
+  if(inFlight || !running) return;
+  inFlight = true; inMode = mode; superseded = false;
+  const sp = SPEED[S.speed]||SPEED.small, W = sp.W;
+  let n;
+  if(mode==="reply"){
+    n = sp.reply[0] + Math.floor(Math.random()*(sp.reply[1]-sp.reply[0]+1));
+    replyPending = false;
+  } else n = Math.max(1, Math.round(sp.rpm*W/60*(0.6+Math.random()*0.8)));
+  const upto = heardSeq, out = {got:0};
+  if(mode==="ambient"){ quickStart = sceneNew; sceneNew = false }
+  const ac = new AbortController(); ctrl = ac;
+  const timer = setTimeout(()=>ac.abort(), mode==="reply" ? 12000 : 15000);
+  try{
+    if(sampler && !aiOff && Date.now()>=backoffUntil){
+      await aiBatch(mode, n, W, ac.signal, out);
+      if(!out.got && !superseded) basicBatch(mode, n, W);
+    } else basicBatch(mode, n, W);
+  }catch(e){
+    if(!superseded){
+      if(e && e.code==="not_granted") aiOff = true;
+      else if(e && e.code==="rate_limited"){ backoffUntil=Date.now()+45000; aiNote="Hit the AI limit for now, so chat uses basic replies for about a minute." }
+      else if(ac.signal.aborted){ backoffUntil=Date.now()+4000; aiNote="AI was slow to answer, so chat filled in with basic replies." }
+      else { backoffUntil=Date.now()+10000; aiNote="AI hit an error"+(e&&e.code?" ("+e.code+")":"")+", so chat filled in with basic replies." }
+      if(!out.got) basicBatch(mode, n, W);
+    }
+  }
+  clearTimeout(timer);
+  if(mode==="reply" && !superseded) repliedUpTo = Math.max(repliedUpTo, upto);
+  if(!superseded) nextGenAt = Date.now() + W*1000*(mode==="reply" ? 0.8 : 1);
+  inFlight = false; inMode = null; ctrl = null; drawAi();
+}
+
+setInterval(()=>{
+  const now = Date.now();
+  while(queue.length && queue[0].at<=now) show(queue.shift());
+  if(!running) return;
+  if(replyPending){
+    // you said something: drop any background batch and answer right away
+    if(inFlight){ if(inMode==="ambient" && ctrl && !superseded){ superseded=true; ctrl.abort() } return }
+    if((now-lastFinalAt>350 && !partial) || now-lastFinalAt>1500) gen("reply");
+    return;
+  }
+  if(inFlight) return;
+  const talking = partial || now-lastSpeechAt<1500;
+  if(!talking && now>=nextGenAt && !queue.length) gen("ambient");
+}, 150);
+
+/* ---------- watching the stream (OBS Virtual Camera) ---------- */
+const video = $("camPrev"), grab = document.createElement("canvas");
+function camMsg(t, warn){ const p=$("camStatus"); p.textContent=t; p.classList.toggle("warn",!!warn) }
+function showScene(){ const p=$("sceneTxt"); p.hidden=!sceneTxt; p.textContent = sceneTxt ? "Chat sees: "+sceneTxt : "" }
+function stopCam(quiet){
+  if(camStream) camStream.getTracks().forEach(t=>t.stop());
+  camStream=null; clearInterval(camTimer); camTimer=null;
+  video.srcObject=null; video.hidden=true;
+  $("camBtn").textContent="Watch OBS Virtual Camera"; $("camBtn").classList.remove("on");
+  if(!quiet){ camMsg("Off. In OBS, press Start Virtual Camera, then press the button. Chat looks at your stream every 20 seconds."); sceneTxt=""; showScene() }
+  drawLive();
+}
+async function camOn(deviceId){
+  let st;
+  try{
+    st = await navigator.mediaDevices.getUserMedia({video: deviceId ? {deviceId:{exact:deviceId}} : true, audio:false});
+  }catch(e){
+    const n = e && e.name;
+    if(n==="NotFoundError" || n==="OverconstrainedError") camMsg("No video source found. In OBS, press Start Virtual Camera, then try again.", true);
+    else { camMsg("This window can't share video with the page"+(n==="NotAllowedError"?" (blocked or declined)":"")+". If you just allowed it, press the button again. Otherwise open the page in Chrome.", true); $("micHelp").hidden=false }
+    return;
+  }
+  camStream = st;
+  let devs = [];
+  try{ devs = (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput") }catch(e){}
+  const track = st.getVideoTracks()[0], label = track && track.label || "";
+  if(!deviceId && !/obs/i.test(label)){
+    const obs = devs.find(d=>/obs/i.test(d.label));
+    if(obs){ stopCam(true); return camOn(obs.deviceId) }
+  }
+  const sel = $("camSel"); sel.textContent="";
+  devs.forEach((d,i)=>{ const o=document.createElement("option"); o.value=d.deviceId; o.textContent=d.label||("Camera "+(i+1)); if(track && d.label===label) o.selected=true; sel.appendChild(o) });
+  sel.hidden = devs.length<2;
+  video.srcObject = st; video.hidden = false; video.play().catch(()=>{});
+  $("camBtn").textContent="Stop watching"; $("camBtn").classList.add("on");
+  camMsg(/obs/i.test(label) ? "Watching your OBS output. Chat looks every 20 seconds." : `Watching "${label||"a camera"}". If that isn't your stream, start the OBS Virtual Camera and pick it in the list.`);
+  if(canSee===false) camMsg("Video is on, but this account can't send pictures to the AI here, so chat can't see it.", true);
+  clearInterval(camTimer); camTimer=setInterval(look, 20000); setTimeout(look, 1500);
+  drawLive();
+}
+function seeing(){ return !!sceneTxt && Date.now()-sceneAt < 90000 }
+function linkMsg(t, warn){ const p=$("linkStatus"); p.textContent=t; p.classList.toggle("warn",!!warn) }
+function useScene(text, changed){
+  sceneTxt = String(text).trim().slice(0,300); sceneAt = Date.now(); showScene(); drawLive();
+  if(changed!==false){ sceneNew = true; if(running && !replyPending){ queue = queue.filter(m=>m.reply); nextGenAt = Math.min(nextGenAt, Date.now()+500) } }
+}
+async function camFrame(){
+  if(video.readyState<2) return null;
+  const w=640, h=Math.max(1, Math.round(w*(video.videoHeight||360)/(video.videoWidth||640)));
+  grab.width=w; grab.height=h; grab.getContext("2d").drawImage(video,0,0,w,h);
+  return new Promise(r=>grab.toBlob(r,"image/jpeg",0.7));
+}
+async function look(){
+  if(lookBusy || !sampler || aiOff || canSee===false) return;
+  if(!camStream && !linkOn) return;
+  lookBusy = true;
+  const fromLink = !camStream;
+  let blob = null;
+  try{ blob = fromLink ? await linkFrame() : await camFrame() }
+  catch(e){ lookBusy=false; linkMsg(String(e && e.message || e), true); return }
+  if(!blob){ lookBusy=false; return }
+  try{
+    const res = await sampler(`This is the latest frame of a live stream, exactly what viewers see. In one or two short sentences, say what's on screen that chat would react to: the game or app, what's happening right now, anything funny or notable, and any important on-screen text. What it showed last time: ${sceneTxt||"nothing yet"}. If almost nothing changed, say so briefly. Reply with only JSON: {"scene":"...","changed":true}`, {cache:false, modelTier:"default", images:[blob]});
+    const m = String(res && res.text || "").match(/\{[\s\S]*\}/);
+    const o = m ? JSON.parse(m[0]) : null;
+    if(o && typeof o.scene==="string" && o.scene.trim()){
+      useScene(o.scene, o.changed);
+      if(sdb) sdb.doc("live/scene").set({scene:sceneTxt, at:Date.now(), changed:o.changed!==false}).catch(()=>{});
+      if(fromLink) linkMsg("Watching your stream link. Chat looks every 20 seconds and shares what it sees with every open copy of this chat.");
+      else if(/obs/i.test(camStream && camStream.getVideoTracks()[0]?.label || "")) camMsg("Watching your OBS output. Chat looks every 20 seconds.");
+    }
+  }catch(e){
+    const say = fromLink ? linkMsg : camMsg;
+    if(e && e.code==="rate_limited") say("Hit the AI limit, so chat will look at the stream again in a bit.", true);
+    else if(e && e.code==="not_granted") say("AI permission was declined, so chat can't see the stream.", true);
+    else say("Couldn't read the last frame"+(e&&e.code?" ("+e.code+")":"")+". Trying again in 20 seconds.", true);
+  }
+  lookBusy = false;
+}
+
+/* ---------- stream link (installed app only: runs yt-dlp + ffmpeg on this computer) ---------- */
+const PATHS = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+function run(cmd, args, ms){
+  return new Promise(res=>{
+    let out="", err="", done=false;
+    const p = desk.childProcess.spawn(cmd, args, {env:{PATH:PATHS}});
+    const t = setTimeout(()=>{ if(!done) p.kill("SIGKILL").catch(()=>{}) }, ms||30000);
+    p.stdout.on("data", c=>{ out+=c; if(out.length>20000) out=out.slice(-20000) });
+    p.stderr.on("data", c=>{ err+=c; if(err.length>20000) err=err.slice(-20000) });
+    p.on("error", e=>{ if(done) return; done=true; clearTimeout(t); res({code:-1, out, err:String(e && e.message || e)}) });
+    p.on("close", code=>{ if(done) return; done=true; clearTimeout(t); res({code, out, err}) });
+  });
+}
+async function findTools(){
+  const r = await desk.childProcess.exec("command -v yt-dlp; command -v ffmpeg; command -v brew; true", {env:{PATH:PATHS}, timeout:10000});
+  const lines = String(r.stdout||"").split("\n").map(x=>x.trim()).filter(Boolean);
+  tools = {ytdlp: lines.find(l=>/\/yt-dlp$/.test(l)), ffmpeg: lines.find(l=>/\/ffmpeg$/.test(l)), brew: lines.find(l=>/\/brew$/.test(l))};
+  return tools;
+}
+function streamErr(text){
+  const t = String(text||"");
+  if(/offline|not currently live|is not live|not live|no video formats|live event will begin/i.test(t)) return "Your stream isn't live right now. Chat will start watching once you go live.";
+  if(/unsupported url/i.test(t)) return "That link isn't one yt-dlp can open. Use your channel link, like https://twitch.tv/yourname or https://youtube.com/@yourname/live.";
+  return "Couldn't open the stream: "+(t.trim().split("\n").pop()||"unknown error").slice(0,160);
+}
+async function linkFrame(){
+  if(!desk || !desk.childProcess) throw new Error("Stream links only work in the installed app.");
+  if(!hls || Date.now()-hlsAt > 4*60000){
+    const r = await run(tools.ytdlp, ["-g","--no-warnings","--no-playlist","-f","best[height<=720]/best", S.url.trim()], 45000);
+    const u = r.code===0 && String(r.out).trim().split("\n")[0];
+    if(!u) throw new Error(streamErr(r.err));
+    hls = u; hlsAt = Date.now();
+  }
+  const tmp = (await desk.os.tmpdir()).replace(/\/$/,"") + "/practice-chat-frame.jpg";
+  const r2 = await run(tools.ffmpeg, ["-y","-loglevel","error","-i",hls,"-frames:v","1","-vf","scale=640:-2","-q:v","5",tmp], 30000);
+  if(r2.code!==0){ hls=""; throw new Error(streamErr(r2.err)) }
+  const bytes = await desk.fs.readFile(tmp);
+  return new Blob([bytes], {type:"image/jpeg"});
+}
+function linkStop(){
+  linkOn=false; clearInterval(linkTimer); linkTimer=null; hls="";
+  $("linkBtn").textContent="Watch link"; $("linkBtn").classList.remove("on");
+  linkMsg("Stopped watching the link."); drawLive();
+}
+async function linkStart(){
+  const url = $("url").value.trim(); S.url = url; save();
+  if(!/^https?:\/\/\S+\.\S+/i.test(url)){ linkMsg("Paste your full stream link first, like https://twitch.tv/yourname.", true); return }
+  if(!desk || !desk.childProcess){
+    const st = desk && desk.install ? await desk.install.state().catch(()=>"unavailable") : "unavailable";
+    $("appBtn").hidden = !(st==="available" || (st==="installed" && desk.install.open));
+    $("appBtn").textContent = st==="installed" ? "Open the app" : "Install as app";
+    linkMsg(st==="unavailable" ? "Stream links only work in the installed app, which you install from the Claude desktop app on your Mac. Use the OBS Virtual Camera here instead." : "Stream links only work in the installed app. "+(st==="installed"?"Open it":"Install it")+", paste your link there and press Watch link. Keep it open while you stream (minimized is fine): what it sees shows up in this chat too.", true);
+    return;
+  }
+  linkMsg("Checking for yt-dlp and ffmpeg on this Mac… if Claude asks to let the app run programs, allow it.");
+  try{ await findTools() }catch(e){ linkMsg("The app wasn't allowed to run programs ("+String(e.message||e).split(":")[0]+"), so it can't open stream links.", true); return }
+  if(!tools.ytdlp || !tools.ffmpeg){
+    $("toolsBtn").hidden = !tools.brew;
+    linkMsg(tools.brew ? "This needs two free tools, yt-dlp and ffmpeg. Press the button to install them with Homebrew (takes a few minutes), then press Watch link again." : "This needs two free tools, yt-dlp and ffmpeg. Install Homebrew from brew.sh, then run: brew install yt-dlp ffmpeg. Then press Watch link again.", true);
+    return;
+  }
+  linkOn = true; hls = "";
+  $("linkBtn").textContent="Stop watching"; $("linkBtn").classList.add("on"); drawLive();
+  linkMsg("Finding your live stream…");
+  clearInterval(linkTimer); linkTimer=setInterval(look, 20000); look();
+}
+async function installTools(){
+  $("toolsBtn").disabled = true;
+  linkMsg("Installing yt-dlp and ffmpeg with Homebrew. This can take a few minutes…");
+  const r = await run(tools.brew, ["install","yt-dlp","ffmpeg"], 15*60000);
+  $("toolsBtn").disabled = false;
+  if(r.code===0){ $("toolsBtn").hidden=true; linkMsg("Installed. Press Watch link.") }
+  else linkMsg("Homebrew couldn't install them: "+(String(r.err).trim().split("\n").pop()||"unknown error").slice(0,160)+". You can run brew install yt-dlp ffmpeg in Terminal instead.", true);
+}
+$("linkBtn").addEventListener("click",()=>{ if(linkOn) linkStop(); else linkStart() });
+$("toolsBtn").addEventListener("click", installTools);
+$("appBtn").addEventListener("click",()=>{
+  if(!desk || !desk.install) return;
+  const go = $("appBtn").textContent==="Open the app" && desk.install.open ? desk.install.open() : desk.install.request();
+  go.then(r=>{ if(r==="installed") linkMsg("Installed. Open it from your apps, paste your link there and press Watch link."); else if(r==="cancelled") linkMsg("Install cancelled.") }).catch(()=>{});
+});
+function drawIcon(){
+  const c=document.createElement("canvas"); c.width=c.height=256; const g=c.getContext("2d");
+  g.fillStyle="#14122a"; g.beginPath(); g.roundRect(0,0,256,256,56); g.fill();
+  g.fillStyle="#ff6b5b"; g.beginPath(); g.roundRect(44,58,168,118,28); g.fill();
+  g.beginPath(); g.moveTo(84,170); g.lineTo(70,212); g.lineTo(122,172); g.fill();
+  g.fillStyle="#14122a"; [92,128,164].forEach(x=>{ g.beginPath(); g.arc(x,117,12,0,7); g.fill() });
+  return c.toDataURL("image/png");
+}
+
+$("camBtn").addEventListener("click",()=>{ if(camStream) stopCam(); else camOn() });
+$("camSel").addEventListener("change",e=>{ const id=e.target.value; stopCam(true); camOn(id) });
+
+/* ---------- start / stop / type ---------- */
+$("go").addEventListener("click",()=>{
+  if(!running){
+    running = true;
+    micStart();
+    if(!everStarted){ everStarted=true; if(shown.length && shown.every(m=>m.sys||EXAMPLE.some(x=>x.t===m.t))){ shown=[]; list.textContent="" } }
+    show({sys:true,t:"You're live (practice). Only you can see this chat."});
+    lastSpeechAt = 0; cursor = Date.now(); nextGenAt = 0;
+    drawLive(); drawHeard();
+    gen("ambient");
+  } else {
+    running = false; micStop(); queue = []; drawLive(); drawHeard();
+    show({sys:true,t:"Practice stopped."});
+  }
+});
+$("mic").addEventListener("click",()=>{
+  if(!running){ $("go").click(); return }
+  if(micOn){ micStop(); drawLive() } else micStart();
+});
+$("sayForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const t=$("say").value.trim(); if(!t) return;
+  $("say").value="";
+  show({u:S.name||"you", t:t.slice(0,300), me:true});
+  addHeard(t);
+  if(!running) micMsg("Press Start so chat can reply.");
+});
+
+/* ---------- boot ---------- */
+function start(d){
+  if(d && d.S) Object.assign(S, d.S);
+  if(d && Array.isArray(d.bits)) bits = d.bits;
+  if(d && Array.isArray(d.log) && d.log.length){ shown = d.log; everStarted = true } else shown = EXAMPLE.map(m=>({...m}));
+  drawSettings(); renderAll(); drawBits(); drawHeard(); drawLive(); drawAi();
+}
+const hot = window.claude && window.claude.hot;
+hot && hot.snapshot && hot.snapshot(()=>({S, bits, log: shown.slice(-80)}));
+if(hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
+
+const cl = window.claude;
+if(cl && cl.use){
+  cl.use("sample").then(s=>{ sampler=s||null; samplerState=s?"ready":"none"; drawAi(); if(s && s.limits) s.limits().then(l=>{ canSee=!!(l&&l.images) }).catch(()=>{}) }).catch(()=>{ sampler=null; samplerState="none"; drawAi() });
+  cl.use("dictation").then(d=>setupDict(d||null)).catch(()=>setupDict(null));
+  cl.use("desktop").then(d=>{
+    desk = d || null;
+    if(desk && desk.childProcess){ linkMsg("You're in the installed app, so stream links work here. Paste your link and press Watch link."); try{ desk.app.dock.setIcon(drawIcon()).catch(()=>{}) }catch(e){} }
+  }).catch(()=>{});
+  cl.use("db").then(db=>{
+    sdb = db || null; if(!sdb) return;
+    sdb.doc("live/scene").onSnapshot(snap=>{
+      if(!snap.exists || camStream || linkOn) return;   // this copy is watching for itself
+      const d = snap.data(); if(!d || typeof d.scene!=="string" || typeof d.at!=="number") return;
+      if(Date.now()-d.at > 90000 || d.scene===sceneTxt) return;
+      useScene(d.scene, d.changed);
+      linkMsg("Seeing your stream through the installed app.");
+    }, ()=>{});
+  }).catch(()=>{});
+} else { samplerState="none"; dictState="none" }
+setInterval(drawAi, 3000);
+}
+</script>
+</body>
+</html>
